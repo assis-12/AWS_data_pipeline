@@ -1,4 +1,4 @@
-# Build: docker build -f ibge/src/Dockerfile -t ibge-sidra-extract:latest ibge/
+# Build: docker build -f nba/src/Dockerfile -t nba-stats-extract:latest nba/
 FROM python:3.12-slim AS base
 
 RUN groupadd -r appuser && useradd -r -g appuser appuser

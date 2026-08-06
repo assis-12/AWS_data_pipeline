@@ -11,13 +11,13 @@ s3_client = boto3.client("s3")
 
 
 def build_s3_key(
-    agregado_id: str,
-    periodo: str,
+    season: str,
+    dataset: str,  # ex: "player-stats-base", "player-stats-advanced", "team-standings"
     execution_date: str,  # YYYY-MM-DD (ds do Airflow) -> idempotência por partição lógica
-    prefix: str = "raw/ibge/sidra",
+    prefix: str = "raw/nba",
 ) -> str:
     return (
-        f"{prefix}/agregado={agregado_id}/periodo={periodo}"
+        f"{prefix}/dataset={dataset}/season={season}"
         f"/ingestion_date={execution_date}/data.json"
     )
 
