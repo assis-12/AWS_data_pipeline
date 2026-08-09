@@ -1,0 +1,121 @@
+name: Deploy NBA Extract to ECR
+
+# Dispara em push na main que toque a pasta do pipeline, ou manualmente.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "nba/**"
+      - ".github/workflows/deploy-nba-extract.yml"
+  workflow_dispatch: {}
+
+# Necessário para autenticação via OIDC com a AWS (sem access key de longa duração).
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  ECR_REPOSITORY: ${{ vars.NBA_ECR_REPOSITORY }} # ex: nba-stats-extract
+  ECS_TASK_FAMILY: ${{ vars.NBA_ECS_TASK_FAMILY }} # ex: nba-stats-extract
+  ECS_CONTAINER_NAME: ${{ vars.NBA_ECS_CONTAINER_NAME }} # ex: nba-stats-extract
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: nba/app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        run: pip install -r requirements-dev.txt
+
+      - name: Rodar testes unitários
+        run: pytest -v
+
+  build-and-push:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      image_uri: ${{ steps.build-image.outputs.image_uri }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar credenciais AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_GITHUB_OIDC_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login no ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build e push da imagem
+        id: build-image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          IMAGE_URI="$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+
+          docker build -f nba/src/Dockerfile -t "$IMAGE_URI" -t "$ECR_REGISTRY/$ECR_REPOSITORY:latest" nba/
+
+          docker push "$IMAGE_URI"
+          docker push "$ECR_REGISTRY/$ECR_REPOSITORY:latest"
+
+          echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+
+  register-task-definition:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar credenciais AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_GITHUB_OIDC_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Renderizar template da task definition
+        id: render-template
+        run: |
+          set -euo pipefail
+          sed \
+            -e "s|__AWS_ACCOUNT_ID__|${{ vars.AWS_ACCOUNT_ID }}|g" \
+            -e "s|__AWS_REGION__|${{ env.AWS_REGION }}|g" \
+            -e "s|__ECS_TASK_FAMILY__|${{ env.ECS_TASK_FAMILY }}|g" \
+            -e "s|__ECS_CONTAINER_NAME__|${{ env.ECS_CONTAINER_NAME }}|g" \
+            -e "s|__ECS_TASK_ROLE_ARN__|${{ vars.NBA_ECS_TASK_ROLE_ARN }}|g" \
+            -e "s|__ECS_EXECUTION_ROLE_ARN__|${{ vars.NBA_ECS_EXECUTION_ROLE_ARN }}|g" \
+            -e "s|__ECS_LOG_GROUP__|${{ vars.NBA_ECS_LOG_GROUP }}|g" \
+            nba/infra/ecs/task-definition.json > rendered-task-definition.json
+
+      # Só injeta a URI da imagem que acabou de subir; o resto vem do template já renderizado acima.
+      - name: Inserir imagem na task definition
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: rendered-task-definition.json
+          container-name: ${{ env.ECS_CONTAINER_NAME }}
+          image: ${{ needs.build-and-push.outputs.image_uri }}
+
+      # Sem "service"/"cluster": só registra a nova revisão da task definition.
+      # O EcsRunTaskOperator no Airflow referencia a family pelo nome e sempre
+      # pega a revisão ACTIVE mais recente -- não precisa de deploy adicional.
+      - name: Registrar nova revisão da task definition
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.task-def.outputs.task-definition }}
