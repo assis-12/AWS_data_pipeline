@@ -25,11 +25,7 @@ default_args = {
 
 
 def resolve_season(ds: str) -> str:
-    """
-    Deriva a temporada NBA (ex: "2024-25") a partir da data lógica da run.
-    A NBA vira de temporada por volta de outubro; antes disso, a data ainda
-    pertence à temporada iniciada no ano anterior (ex: fev/2025 -> "2024-25").
-    """
+    
     run_date = datetime.strptime(ds, "%Y-%m-%d")
     start_year = run_date.year if run_date.month >= 10 else run_date.year - 1
     return f"{start_year}-{str(start_year + 1)[2:]}"
@@ -37,21 +33,14 @@ def resolve_season(ds: str) -> str:
 
 @task
 def load_datasets_config(ds: str) -> list[dict]:
-    """
-    Config-driven: cada item vira 1 ECS task mapeada dinamicamente.
-
-    A temporada é resolvida automaticamente a partir de `ds`, então a Variable
-    só precisa listar QUAIS datasets extrair -- não precisa ser editada a cada
-    virada de temporada. Para backfill/reprocessamento histórico (ex: alimentar
-    dashboards com temporadas passadas), defina `nba_season_override`.
-    """
+  
     dataset_names = json.loads(
         Variable.get(
             "nba_stats_datasets",
             default_var='["player-stats-base", "player-stats-advanced", "team-standings"]',
         )
     )
-    # Overrides opcionais por dataset, ex: {"player-stats-advanced": {"season_type": "Playoffs"}}
+    
     per_dataset_overrides = json.loads(Variable.get("nba_dataset_overrides", default_var="{}"))
 
     season_override = Variable.get("nba_season_override", default_var="")
@@ -63,10 +52,7 @@ def load_datasets_config(ds: str) -> list[dict]:
         cfg.update(per_dataset_overrides.get(name, {}))
         configs.append(cfg)
     return configs
-    # Exemplo do JSON esperado em `nba_stats_datasets`:
-    # ["player-stats-base", "player-stats-advanced", "team-standings"]
-    # Exemplo do JSON esperado em `nba_dataset_overrides` (opcional):
-    # {"player-stats-advanced": {"season_type": "Playoffs", "per_mode": "Totals"}}
+   
 
 
 @task
@@ -93,7 +79,7 @@ with DAG(
     schedule="@weekly",
     start_date=datetime(2024, 1, 1),
     catchup=False,
-    max_active_tasks=5,  # limita concorrência de ECS tasks (evita throttling do stats.nba.com/ECS)
+    max_active_tasks=5, 
     tags=["nba", "stats", "ecs", "raw"],
 ) as dag:
 

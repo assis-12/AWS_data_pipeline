@@ -12,8 +12,8 @@ s3_client = boto3.client("s3")
 
 def build_s3_key(
     season: str,
-    dataset: str,  # ex: "player-stats-base", "player-stats-advanced", "team-standings"
-    execution_date: str,  # YYYY-MM-DD (ds do Airflow) -> idempotência por partição lógica
+    dataset: str, 
+    execution_date: str,  
     prefix: str = "raw/nba",
 ) -> str:
     return (
@@ -27,7 +27,7 @@ def upload_raw(
     bucket: str,
     key: str,
 ) -> str:
-    """Upload idempotente (overwrite por chave determinística = mesma partição)."""
+   
     body = json.dumps(data, ensure_ascii=False).encode("utf-8")
 
     try:

@@ -9,9 +9,7 @@ logger = logging.getLogger(__name__)
 
 TIMEOUT_S = 30
 
-# Colunas relevantes para o cálculo de MVP, por measure_type.
-# Mantidas aqui como referência; o filtro efetivo de colunas fica na camada
-# de transformação (staging/curated), não na extração raw.
+
 BASE_STATS = ["PLAYER_ID", "PLAYER_NAME", "TEAM_ID", "TEAM_ABBREVIATION", "GP", "MIN", "PTS", "AST", "REB", "STL", "BLK"]
 ADVANCED_STATS = ["PLAYER_ID", "PLAYER_NAME", "TEAM_ID", "TEAM_ABBREVIATION", "TS_PCT", "NET_RATING"]
 
@@ -28,12 +26,9 @@ def fetch_player_stats(
     measure_type: str = "Base",
     per_mode: str = "PerGame",
 ) -> list[dict]:
-    """
-    Busca estatísticas de jogadores (season averages, atualizado pela NBA após cada jogo).
+   
+   
 
-    season: ex. "2024-25"
-    measure_type: "Base" (PTS, AST, REB, STL, BLK, ...) ou "Advanced" (TS_PCT, NET_RATING, ...)
-    """
     logger.info("GET leaguedashplayerstats season=%s measure_type=%s", season, measure_type)
 
     resp = leaguedashplayerstats.LeagueDashPlayerStats(

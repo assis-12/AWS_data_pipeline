@@ -1,7 +1,4 @@
-"""
-Entrypoint da task ECS. Parâmetros injetados via `overrides.containerOverrides.command`
-no EcsRunTaskOperator (ver airflow/dags/extract_raw_data.py).
-"""
+
 import argparse
 import logging
 import os
