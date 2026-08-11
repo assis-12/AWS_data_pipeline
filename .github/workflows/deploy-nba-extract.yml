@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "nba/**"
+      - "NBA/**"
       - ".github/workflows/deploy-nba-extract.yml"
   workflow_dispatch: {}
 
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: nba/app
+        working-directory: NBA/app
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -69,7 +69,7 @@ jobs:
           set -euo pipefail
           IMAGE_URI="$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
 
-          docker build -f nba/src/Dockerfile -t "$IMAGE_URI" -t "$ECR_REGISTRY/$ECR_REPOSITORY:latest" nba/
+          docker build -f NBA/src/Dockerfile -t "$IMAGE_URI" -t "$ECR_REGISTRY/$ECR_REPOSITORY:latest" NBA/
 
           docker push "$IMAGE_URI"
           docker push "$ECR_REGISTRY/$ECR_REPOSITORY:latest"
@@ -101,7 +101,7 @@ jobs:
             -e "s|__ECS_TASK_ROLE_ARN__|${{ vars.NBA_ECS_TASK_ROLE_ARN }}|g" \
             -e "s|__ECS_EXECUTION_ROLE_ARN__|${{ vars.NBA_ECS_EXECUTION_ROLE_ARN }}|g" \
             -e "s|__ECS_LOG_GROUP__|${{ vars.NBA_ECS_LOG_GROUP }}|g" \
-            nba/infra/ecs/task-definition.json > rendered-task-definition.json
+            NBA/infra/ecs/task-definition.json > rendered-task-definition.json
 
       # Só injeta a URI da imagem que acabou de subir; o resto vem do template já renderizado acima.
       - name: Inserir imagem na task definition
